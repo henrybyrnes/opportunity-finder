@@ -2,6 +2,8 @@
 """Verify whether discovered webpages are useful opportunity sources."""
 
 import re
+import time
+
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
@@ -102,6 +104,7 @@ def find_signals(text: str, signals: list[str]) -> list[str]:
     """Return signals found in normalized text."""
 
     normalized = text.casefold()
+    # Preserve configured signal order for readable, stable evidence output.
     return [
         signal
         for signal in signals
@@ -229,8 +232,6 @@ def verify_candidates(
     delay_seconds: float = 1.0,
 ) -> list[dict]:
     """Verify multiple candidates without changing their approval status."""
-
-    import time
 
     verified = []
 

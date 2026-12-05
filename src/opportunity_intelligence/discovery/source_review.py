@@ -54,6 +54,7 @@ def save_candidate_data(
 
     data["total_candidates"] = len(data["candidates"])
 
+    # Keep candidate metadata intact while persisting review decisions.
     candidates_file.parent.mkdir(
         parents=True,
         exist_ok=True

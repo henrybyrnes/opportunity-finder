@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urldefrag
 
 from opportunity_intelligence.discovery.link_filter import (
-    filter_relevant_links
+    filter_relevant_links,
 )
 
 
@@ -30,7 +30,7 @@ def normalize_url(url: str) -> str:
 
 def process_raw_records(
     raw_dir: Path = RAW_DATA_DIR,
-    min_score: int = 2
+    min_score: int = 2,
 ) -> list[dict]:
     """Load raw records, filter their links, and remove duplicates."""
 
@@ -59,10 +59,11 @@ def process_raw_records(
                 "source_name": record["source_name"],
                 "source_url": record["url"],
                 "region": record["region"],
-                "source_type": record["source_type"]
+                "source_type": record["source_type"],
             }
 
             if normalized_url in prioritized_links:
+                # Preserve all source provenance for a shared destination.
                 existing_sources = prioritized_links[
                     normalized_url
                 ]["discovered_in"]
@@ -88,7 +89,7 @@ def process_raw_records(
 
 def save_prioritized_links(
     links: list[dict],
-    output_file: Path = OUTPUT_FILE
+    output_file: Path = OUTPUT_FILE,
 ) -> None:
     """Save prioritized links as a JSON file."""
 
@@ -97,7 +98,7 @@ def save_prioritized_links(
     output_data = {
         "processed_at": datetime.now(timezone.utc).isoformat(),
         "total_links": len(links),
-        "links": links
+        "links": links,
     }
 
     with output_file.open("w", encoding="utf-8") as file:
@@ -112,7 +113,7 @@ def save_prioritized_links(
 def process_links(
     raw_dir: Path = RAW_DATA_DIR,
     output_file: Path = OUTPUT_FILE,
-    min_score: int = 2
+    min_score: int = 2,
 ) -> list[dict]:
     """Process raw source records and save prioritized links."""
 

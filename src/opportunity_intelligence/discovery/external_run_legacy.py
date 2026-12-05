@@ -1,25 +1,27 @@
 
 from opportunity_intelligence.discovery.search_providers.tavily import (
-    TavilySearchProvider
+    TavilySearchProvider,
 )
 from opportunity_intelligence.discovery.search_queries import SEARCH_QUERIES
 from opportunity_intelligence.discovery.external_discovery import (
     search_for_candidates,
-    merge_review_candidates
+    merge_review_candidates,
 )
 from opportunity_intelligence.discovery.source_discovery import (
     get_existing_source_urls,
-    normalize_url
+    normalize_url,
 )
 
 
-def main():
+def main() -> None:
+    """Run the small legacy search-and-review workflow."""
+
     provider = TavilySearchProvider()
 
     candidates = search_for_candidates(
         provider=provider,
         queries=SEARCH_QUERIES[:2],
-        max_results=5
+        max_results=5,
     )
 
     existing_urls = get_existing_source_urls()

@@ -74,13 +74,14 @@ def load_sources(
     sources = read_source_file(config_path)
 
     if discovered_config_path is None and config_path == DEFAULT_CONFIG:
+        # Include discovered entries for the standard curated registry only.
         discovered_config_path = DEFAULT_DISCOVERED_CONFIG
 
     if discovered_config_path is not None:
         sources.extend(read_source_file(discovered_config_path))
 
-    seen_ids = set()
-    seen_urls = set()
+    seen_ids: set[str] = set()
+    seen_urls: set[str] = set()
 
     for source in sources:
         normalized_url = normalize_url(str(source.url))

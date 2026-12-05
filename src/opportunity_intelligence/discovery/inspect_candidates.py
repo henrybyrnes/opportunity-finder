@@ -12,6 +12,8 @@ CANDIDATES_FILE = (
 
 
 def main() -> None:
+    """Print verification details for candidates in the saved queue."""
+
     with CANDIDATES_FILE.open("r", encoding="utf-8") as file:
         data = json.load(file)
 
@@ -26,7 +28,10 @@ def main() -> None:
         print(f"URL: {candidate.get('url')}")
         print(f"Review status: {candidate.get('status')}")
         print(f"Verification: {verification.get('status')}")
-        print(f"Classification: {verification.get('classification', 'Unavailable')}")
+        print(
+            "Classification: "
+            f"{verification.get('classification', 'Unavailable')}"
+        )
         print(f"Score: {verification.get('score', 'N/A')}")
         print(f"HTTP status: {verification.get('http_status')}")
 

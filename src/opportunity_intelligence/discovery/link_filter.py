@@ -60,6 +60,44 @@ IRRELEVANT_KEYWORDS = [
     "emergency posting"
 ]
 
+OPPORTUNITY_KEYWORDS = [
+    "fellowship",
+    "internship",
+    "co-op",
+    "coop",
+    "summer research",
+    "student position",
+    "student job",
+    "research funding",
+    "research program",
+    "research experience",
+    "undergraduate research opportunity",
+    "summer program",
+    "student employment",
+    "student recruitment",
+    "student work placement",
+    "research affiliate program",
+    "research associate",
+    "research assistant",
+    "research scientist",
+    "undergraduate program",
+    "scholars program",
+    "student opportunities",
+    "summer associates",
+    "actuarial intern",
+    "research fellows",
+    "research fellows program",
+    "early career program",
+    "student workforce",
+]
+
+BROAD_DIRECTORY_KEYWORDS = [
+    "research opportunities",
+    "student opportunities",
+    "early careers",
+    "research experiences for undergraduates",
+]
+
 
 def classify_link(link: dict) -> str:
     """Classify a link by the kind of page it likely represents."""
@@ -69,7 +107,7 @@ def classify_link(link: dict) -> str:
 
     searchable_text = f"{text} {url}"
 
-    # Empty links and common navigation links are not useful candidates.
+    # Apply exclusions and directory signals before broader opportunity terms.
     if not text.strip():
         return "irrelevant"
 
@@ -87,47 +125,11 @@ def classify_link(link: dict) -> str:
         return "opportunity"
 
     # These terms are strong indicators of individual postings.
-    opportunity_keywords = [
-        "fellowship",
-        "internship",
-        "co-op",
-        "coop",
-        "summer research",
-        "student position",
-        "student job",
-        "research funding",
-        "research program",
-        "research experience",
-        "undergraduate research opportunity",
-        "summer program",
-        "student employment",
-        "student recruitment",
-        "student work placement",
-        "research affiliate program",
-        "research associate",
-        "research assistant",
-        "research scientist",
-        "undergraduate program",
-        "scholars program",
-        "student opportunities",
-        "summer associates",
-        "actuarial intern",
-        "research fellows",
-        "research fellows program",
-        "early career program",
-        "student workforce",
-    ]
-
-    if any(keyword in searchable_text for keyword in opportunity_keywords):
+    if any(keyword in searchable_text for keyword in OPPORTUNITY_KEYWORDS):
         return "opportunity"
 
     # Broad opportunity pages are often directories.
-    if any(keyword in searchable_text for keyword in [
-        "research opportunities",
-        "student opportunities",
-        "early careers",
-        "research experiences for undergraduates"
-    ]):
+    if any(keyword in searchable_text for keyword in BROAD_DIRECTORY_KEYWORDS):
         return "directory"
 
     return "other"
@@ -165,7 +167,7 @@ def score_link(link: dict) -> dict:
 
 def filter_relevant_links(
     links: list[dict],
-    min_score: int = 2
+    min_score: int = 2,
 ) -> list[dict]:
     """Return scored links that are worth investigating."""
 

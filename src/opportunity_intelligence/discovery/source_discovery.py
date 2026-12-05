@@ -102,6 +102,12 @@ INDIVIDUAL_OPPORTUNITY_TERMS = [
     "application deadline"
 ]
 
+SOURCE_TYPE_SCORES = {
+    "directory": 20,
+    "portal": 20,
+    "program": 15,
+}
+
 
 def normalize_url(url: str) -> str:
     """Normalize URLs for source deduplication."""
@@ -140,7 +146,6 @@ def make_source_id(url: str) -> str:
     return identifier[:80] or "discovered_source"
 
 
-
 def get_searchable_text(link: dict) -> str:
     """Combine title, text, snippet, and URL for classification."""
 
@@ -152,8 +157,6 @@ def get_searchable_text(link: dict) -> str:
     ).casefold()
 
 
-
-
 def identify_source_type(text: str) -> str | None:
     """Identify whether a page has recognizable source functionality."""
 
@@ -162,7 +165,6 @@ def identify_source_type(text: str) -> str | None:
             return source_type
 
     return None
-
 
 
 def identify_categories(text: str) -> list[str]:
@@ -191,13 +193,7 @@ def calculate_source_score(
     relevance = link.get("relevance_score", 0)
     score += min(relevance * 2, 20)
 
-    type_scores = {
-        "directory": 20,
-        "portal": 20,
-        "program": 15
-    }
-
-    score += type_scores[source_type]
+    score += SOURCE_TYPE_SCORES[source_type]
 
     categories = identify_categories(
         get_searchable_text(link)
@@ -212,8 +208,6 @@ def calculate_source_score(
         score += 5
 
     return min(score, 100)
-
-
 
 
 def is_source_candidate(link: dict) -> bool:
@@ -299,7 +293,7 @@ def build_candidate(link: dict) -> dict | None:
         "search_query": link.get("search_query"),
         "search_provider": link.get("search_provider"),
         "search_score": link.get("search_score"),
-        "snippet": link.get("snippet")
+        "snippet": link.get("snippet"),
     }
 
     return {
@@ -313,7 +307,7 @@ def build_candidate(link: dict) -> dict | None:
         "notes": "Automatically discovered source awaiting review.",
         "discovery_score": score,
         "discovery_evidence": discovery_evidence,
-        "status": "pending"
+        "status": "pending",
     }
 
 

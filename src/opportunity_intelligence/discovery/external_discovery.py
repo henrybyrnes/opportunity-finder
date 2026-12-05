@@ -62,7 +62,7 @@ def save_search_history(
     history: dict,
     history_file: Path = SEARCH_HISTORY_FILE,
 ) -> None:
-    """Save search history atomically."""
+    """Write history to a temporary file before replacing the saved copy."""
 
     history_file.parent.mkdir(parents=True, exist_ok=True)
 
@@ -94,6 +94,7 @@ def select_queries_to_run(
     current_time = now or datetime.now(timezone.utc)
     history_entries = history.get("queries", {})
 
+    # Sort before applying cooldowns so the search limit favors priority.
     ordered_queries = sorted(
         queries,
         key=lambda query: (
@@ -152,6 +153,7 @@ def search_single_query(
         max_results=max_results,
     )
 
+    # Keep one best-scoring result for each normalized destination URL.
     candidates = {}
 
     for result in results:
@@ -326,6 +328,7 @@ def register_verified_sources(
         exist_ok=True,
     )
 
+    # Replace the registry only after the complete YAML document is written.
     temporary_file = discovered_config_path.with_suffix(".tmp")
 
     with temporary_file.open("w", encoding="utf-8") as file:

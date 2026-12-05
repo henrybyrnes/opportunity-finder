@@ -7,6 +7,11 @@ import requests
 from bs4 import BeautifulSoup
 
 
+# Keep request metadata in one place so fetch behavior is easy to tune.
+USER_AGENT = "OpportunityIntelligence/1.0"
+REQUEST_TIMEOUT_SECONDS = 15
+
+
 @dataclass
 class FetchResult:
     """Represent the result of retrieving a webpage."""
@@ -24,9 +29,7 @@ def fetch_page(
 ) -> FetchResult:
     """Retrieve a webpage, optionally using conditional HTTP headers."""
 
-    headers = {
-        "User-Agent": "OpportunityIntelligence/1.0"
-    }
+    headers = {"User-Agent": USER_AGENT}
 
     if conditional_headers:
         headers.update(conditional_headers)
@@ -35,7 +38,7 @@ def fetch_page(
         response = requests.get(
             url,
             headers=headers,
-            timeout=15,
+            timeout=REQUEST_TIMEOUT_SECONDS,
         )
 
         response_headers = dict(

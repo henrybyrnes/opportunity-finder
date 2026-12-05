@@ -12,7 +12,7 @@ from opportunity_intelligence.collectors.web_collector import fetch_page
 from opportunity_intelligence.discovery.source_registry import (
     Source,
     load_sources,
-    get_enabled_sources
+    get_enabled_sources,
 )
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -44,11 +44,10 @@ def extract_links(soup: BeautifulSoup, base_url: str) -> list[dict]:
 
         links.append({
             "text": link_text,
-            "url": full_url
+            "url": full_url,
         })
 
     return links
-
 
 
 def collect_source(source: Source) -> dict:
@@ -69,24 +68,13 @@ def collect_source(source: Source) -> dict:
         "error": fetch_result.error,
         "page_title": None,
         "page_text": None,
-        "links": []
+        "links": [],
     }
 
     if soup is None:
         return record
 
-    title = soup.title.get_text(strip=True) if soup.title else None
-    page_text = soup.get_text(separator="\n", strip=True)
-    links = extract_links(soup, str(source.url))
-
-    record["status"] = "success"
-    record["page_title"] = title
-    record["page_text"] = page_text
-    record["links"] = links
-
-    return record
-
-
+    # Keep a consistent record shape for both successful and failed fetches.
     title = soup.title.get_text(strip=True) if soup.title else None
     page_text = soup.get_text(separator="\n", strip=True)
     links = extract_links(soup, str(source.url))
@@ -114,7 +102,7 @@ def save_record(record: dict, output_dir: Path = RAW_DATA_DIR) -> None:
 def collect_sources(
     sources: list[Source] | None = None,
     output_dir: Path = RAW_DATA_DIR,
-    delay_seconds: float = 1.0
+    delay_seconds: float = 1.0,
 ) -> list[dict]:
     """Collect and save all enabled opportunity sources."""
 
@@ -124,6 +112,7 @@ def collect_sources(
     enabled_sources = get_enabled_sources(sources)
     results = []
 
+    # Pace requests between sources, but not before the first fetch.
     for index, source in enumerate(enabled_sources):
         if index > 0 and delay_seconds > 0:
             time.sleep(delay_seconds)

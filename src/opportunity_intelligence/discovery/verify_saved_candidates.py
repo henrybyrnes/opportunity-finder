@@ -40,6 +40,7 @@ def save_candidates(candidates: list[dict]) -> None:
         "candidates": candidates,
     }
 
+    # Write a complete snapshot before replacing the queue on disk.
     temporary_file = CANDIDATES_FILE.with_suffix(".tmp")
 
     with temporary_file.open("w", encoding="utf-8") as file:
@@ -81,6 +82,8 @@ def run_saved_candidate_verification(
     )
 
     # Match results by URL so the original candidate records are updated.
+    # The verifier returns updated candidate dictionaries; URLs identify
+    # the corresponding records in the full review queue.
     verified_by_url = {
         candidate["url"]: candidate
         for candidate in verified

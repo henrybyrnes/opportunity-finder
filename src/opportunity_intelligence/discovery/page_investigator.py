@@ -89,6 +89,7 @@ def investigate_page(
 
     if result.not_modified:
         if cached_entry is None:
+            # A 304 without a cached body cannot satisfy the investigation.
             result = fetch_page(url)
 
             record["http_status_code"] = result.status_code
@@ -233,6 +234,7 @@ def investigate_pages(
 
     attempted_urls = set(result_indices)
 
+    # Successful pages are final; only retry eligible failed attempts.
     new_links = []
     failed_links = []
 
