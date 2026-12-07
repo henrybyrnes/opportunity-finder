@@ -15,6 +15,10 @@ from opportunity_intelligence.extraction.llm_extractor import (
     DEFAULT_MODEL,
     extract_page_with_llm,
 )
+from opportunity_intelligence.extraction.extraction_result import (
+    OpportunityExtractionResult,
+    PageExtractionResult,
+)
 from opportunity_intelligence.extraction.text_preprocessor import (
     clean_page_text,
     prepare_page_text,
@@ -97,7 +101,11 @@ def should_send_page_to_llm(
     page_text: str,
     page_title: str | None = None,
 ) -> bool:
-    """Decide whether a webpage is worth sending to the LLM."""
+    """Screen out short, irrelevant, and clearly non-opportunity pages.
+
+    This inexpensive check reduces model calls; the LLM still makes the
+    authoritative decision about whether the page describes an opportunity.
+    """
 
     if not isinstance(page_text, str):
         return False
@@ -124,7 +132,11 @@ def should_send_page_to_llm(
 
 
 def parse_date(value: str | None, is_deadline: bool = False) -> date | None:
-    """Parse supported date formats."""
+    """Parse unambiguous supported dates without guessing missing details.
+
+    Month-only deadlines map to that month's final day, while month-only
+    start dates map to its first day so both normalize conservatively.
+    """
 
     if not value:
         return None
@@ -156,7 +168,9 @@ def parse_date(value: str | None, is_deadline: bool = False) -> date | None:
     return None
 
 
-def is_qualified_opportunity(extracted) -> bool:
+def is_qualified_opportunity(
+    extracted: OpportunityExtractionResult,
+) -> bool:
     """Reject directories and generic opportunity portals."""
 
     title = (extracted.title or "").strip().lower()
@@ -195,7 +209,9 @@ def is_qualified_opportunity(extracted) -> bool:
     return True
 
 
-def correct_category(extracted) -> OpportunityCategory:
+def correct_category(
+    extracted: OpportunityExtractionResult,
+) -> OpportunityCategory | None:
     """Correct obvious category misclassifications."""
 
     title = (extracted.title or "").lower()
@@ -217,7 +233,7 @@ def correct_category(extracted) -> OpportunityCategory:
 
 
 def determine_status(deadline: date | None) -> OpportunityStatus:
-    """Determine application status from a known deadline."""
+    """Determine status from a known deadline; unknown dates stay unknown."""
 
     if deadline is None:
         return OpportunityStatus.UNKNOWN
@@ -229,10 +245,15 @@ def determine_status(deadline: date | None) -> OpportunityStatus:
 
 
 def convert_extraction_to_opportunities(
-    extraction_result,
+    extraction_result: PageExtractionResult,
     source_url: str,
 ) -> list[Opportunity]:
-    """Convert extracted records into validated Opportunity models."""
+    """Convert qualifying LLM records into validated domain models.
+
+    The extraction schema is intentionally permissive about missing details;
+    the domain model and qualification checks decide which records can be
+    represented safely as saved opportunities.
+    """
 
     opportunities = []
 
@@ -240,9 +261,13 @@ def convert_extraction_to_opportunities(
         if not is_qualified_opportunity(extracted):
             continue
 
+        # Category is required by the persisted Opportunity model even though
+        # the extraction schema permits null when the page is ambiguous.
         if extracted.category is None:
             continue
 
+        # Keep parsed values for comparisons and original text for display;
+        # ambiguous date wording is never promoted to a guessed date.
         start_date = parse_date(extracted.start_date)
         deadline = parse_date(extracted.deadline, is_deadline=True)
 
@@ -301,7 +326,11 @@ def extract_opportunities_from_page(
     model: str | None = None,
     cache: ExtractionCache | None = None,
 ) -> list[Opportunity]:
-    """Extract zero or more opportunities from one investigated page."""
+    """Extract zero or more opportunities from one investigated page.
+
+    The sequence is deliberate: reject unusable captures, screen cheaply,
+    prepare bounded model input, then reuse or create a cached extraction.
+    """
 
     if page.get("status") != "success":
         return []
@@ -348,7 +377,8 @@ def extract_opportunities_from_page(
 
     effective_model = model or DEFAULT_MODEL
 
-    # Cache the exact text that will be sent to the LLM.
+    # Hash exactly what the model sees (including title) so changes in either
+    # input invalidate the corresponding cached answer.
     content_hash = calculate_content_hash(
         page_text=llm_text,
         page_title=page_title,

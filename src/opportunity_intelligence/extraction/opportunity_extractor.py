@@ -1,9 +1,9 @@
 
 """Extract structured opportunities from investigated webpages."""
 
-from pathlib import Path
 import json
 import logging
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 from opportunity_intelligence.extraction.deduplicate import (
@@ -27,6 +27,7 @@ from opportunity_intelligence.storage.database import (
 from opportunity_intelligence.storage.repository import (
     save_opportunities as save_opportunities_to_database,
 )
+
 from opportunity_intelligence.exporters.excel_exporter import (
     export_to_excel,
 )
@@ -53,7 +54,11 @@ WORKBOOK_FILE = (
 
 
 def normalize_page_url(url: str) -> str:
-    """Normalize a URL for duplicate-page detection."""
+    """Normalize a URL for duplicate-page detection.
+
+    Query parameters are retained because they can identify distinct page
+    content; fragments are dropped because they point within the same page.
+    """
 
     parsed = urlsplit(url.strip())
 
@@ -72,6 +77,19 @@ def deduplicate_pages(pages: list[dict]) -> list[dict]:
     unique_pages = []
     page_indices = {}
 
+    def page_quality(candidate: dict) -> tuple[int, int]:
+        """Prefer successful captures, then the capture with more text."""
+        is_successful = candidate.get("status") == "success"
+        page_text = candidate.get("page_text")
+
+        text_length = (
+            len(page_text.strip())
+            if isinstance(page_text, str)
+            else 0
+        )
+
+        return int(is_successful), text_length
+
     for page in pages:
         url = page.get("url")
 
@@ -89,18 +107,8 @@ def deduplicate_pages(pages: list[dict]) -> list[dict]:
         existing_index = page_indices[normalized_url]
         existing_page = unique_pages[existing_index]
 
-        def page_quality(candidate: dict) -> tuple[int, int]:
-            is_successful = candidate.get("status") == "success"
-            page_text = candidate.get("page_text")
-
-            text_length = (
-                len(page_text.strip())
-                if isinstance(page_text, str)
-                else 0
-            )
-
-            return int(is_successful), text_length
-
+        # Tuple ordering makes success status take precedence over text
+        # length, so a failed but longer capture cannot replace a success.
         if page_quality(page) > page_quality(existing_page):
             unique_pages[existing_index] = page
 
@@ -147,7 +155,12 @@ def extract_opportunities(
     quality_report_file: Path = QUALITY_REPORT_FILE,
     cache_file: Path = DEFAULT_CACHE_FILE,
 ) -> list[Opportunity]:
-    """Extract opportunities incrementally with persistent checkpoints."""
+    """Extract opportunities incrementally with persistent checkpoints.
+
+    Cached pages are reusable across runs; new extraction attempts are grouped
+    into batches so JSON, quality, database, and workbook outputs stay usable
+    if a later page fails.
+    """
 
     if batch_size < 1:
         raise ValueError("batch_size must be at least 1.")
@@ -175,7 +188,7 @@ def extract_opportunities(
     logger.info("Starting incremental extraction.")
 
     def save_checkpoint() -> None:
-        """Persist completed extraction results."""
+        """Persist the current deduplicated results to all output stores."""
 
         unique_opportunities = deduplicate_opportunities(
             opportunities

@@ -6,12 +6,18 @@ from opportunity_intelligence.models import Opportunity
 def deduplicate_opportunities(
     opportunities: list[Opportunity]
 ) -> list[Opportunity]:
-    """Merge duplicate opportunities while preserving their source URLs."""
+    """Merge duplicate opportunities while preserving source URLs.
+
+    The first record remains authoritative for opportunity details; later
+    records contribute only their primary and related source URLs.
+    """
 
     unique_opportunities = []
     opportunity_indices = {}
 
     for opportunity in opportunities:
+        # Category is part of identity: similarly named listings in different
+        # opportunity categories should not be collapsed together.
         identifier = (
             opportunity.title.strip().lower(),
             opportunity.organization.strip().lower(),
@@ -33,6 +39,8 @@ def deduplicate_opportunities(
             *opportunity.related_source_urls
         ]
 
+        # Include both kinds of existing URLs before appending, so repeated
+        # pages never create duplicate related-source entries.
         seen_urls = {
             str(existing.source_url),
             *(str(url) for url in related_urls)

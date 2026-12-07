@@ -2,6 +2,7 @@
 """Extract structured opportunity information using a local LLM."""
 
 import json
+import logging
 import math
 import re
 from urllib.parse import urlsplit
@@ -16,6 +17,7 @@ from opportunity_intelligence.extraction.extraction_result import (
 
 DEFAULT_MODEL = "gemma4:12b"
 MAX_PAGE_CHARACTERS = 16000
+logger = logging.getLogger(__name__)
 
 
 EXTRACTION_PROMPT = """
@@ -147,7 +149,12 @@ OUTPUT REQUIREMENTS:
 
 
 def normalize_extraction_data(data: dict) -> dict:
-    """Normalize common invalid or missing LLM output values."""
+    """Normalize common invalid or missing LLM output values.
+
+    The model schema remains the final validator. This pass only repairs
+    predictable formatting variations from generated JSON, such as empty
+    strings for nullable fields and scalar text for list fields.
+    """
 
     if not isinstance(data, dict):
         raise ValueError("LLM output must be a JSON object.")
@@ -163,6 +170,8 @@ def normalize_extraction_data(data: dict) -> dict:
         "not available"
     }
 
+    # Keep field groups explicit: scalar and list values have different
+    # normalization rules and must still match OpportunityExtractionResult.
     nullable_fields = {
         "title",
         "organization",
@@ -187,7 +196,8 @@ def normalize_extraction_data(data: dict) -> dict:
         "evidence"
     }
 
-    # Normalize page-level confidence to the valid range [0, 1].
+    # Confidence is advisory metadata, so malformed values fall back to zero
+    # and finite values are clamped to the schema's [0, 1] range.
     confidence = data.get("confidence")
 
     try:
@@ -246,21 +256,23 @@ def normalize_extraction_data(data: dict) -> dict:
             except ValueError:
                 opportunity["application_url"] = None
 
-    # Keep page classification consistent with extracted opportunities.
+    # Treat the structured records as authoritative. This prevents a
+    # contradictory page flag from leaking into downstream processing.
     data["is_opportunity_page"] = bool(opportunities)
 
     return data
 
 
 def parse_llm_json(response_text: str) -> dict:
-    """Parse JSON returned by the LLM."""
+    """Parse a single JSON object returned by the LLM."""
 
     if not response_text or not response_text.strip():
         raise ValueError("The LLM returned an empty response.")
 
     response_text = response_text.strip()
 
-    # Remove Markdown code fences if the model ignores the prompt.
+    # Some models wrap otherwise valid JSON in Markdown despite the prompt;
+    # remove only outer fences and let json.loads reject other extra text.
     response_text = re.sub(
         r"^```(?:json)?\s*",
         "",
@@ -288,11 +300,16 @@ def extract_page_with_llm(
     page_title: str | None = None,
     model: str | None = None
 ) -> PageExtractionResult:
-    """Extract zero or more opportunities from one webpage."""
+    """Extract zero or more opportunities from one webpage.
+
+    The prompt and JSON schema constrain the model; normalization handles
+    common representation errors, and Pydantic enforces the final contract.
+    """
 
     if not page_text or not page_text.strip():
         raise ValueError("Page text cannot be empty.")
 
+    # Bound input even when a caller bypasses the normal page preprocessor.
     page_text = page_text[:MAX_PAGE_CHARACTERS]
 
     prompt = f"""
@@ -305,6 +322,8 @@ WEBPAGE CONTENT:
 {page_text}
 """
 
+    # Ollama's schema-constrained output reduces malformed responses before
+    # the explicit parse and validation steps below.
     response_format = PageExtractionResult.model_json_schema()
     effective_model = model or DEFAULT_MODEL
 
@@ -314,9 +333,7 @@ WEBPAGE CONTENT:
         response_format=response_format
     )
 
-    print("\n--- RAW LLM RESPONSE ---")
-    print(repr(response_text))
-    print("--- END RAW RESPONSE ---\n")
+    logger.debug("Raw LLM response: %s", response_text)
 
     response_data = parse_llm_json(response_text)
     response_data = normalize_extraction_data(response_data)

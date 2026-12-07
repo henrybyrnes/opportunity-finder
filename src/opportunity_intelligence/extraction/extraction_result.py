@@ -7,8 +7,14 @@ from opportunity_intelligence.models import OpportunityCategory
 
 
 class OpportunityExtractionResult(BaseModel):
-    """Represent one actual opportunity extracted from a webpage."""
+    """Represent one actual opportunity extracted from a webpage.
 
+    Nullable scalar fields distinguish missing source information from
+    invented defaults; list fields use factories so records never share lists.
+    """
+
+    # Reject unexpected model keys rather than silently accepting a response
+    # that does not match the extraction contract.
     model_config = ConfigDict(extra="forbid")
 
     title: str | None = None
@@ -42,7 +48,7 @@ class OpportunityExtractionResult(BaseModel):
 
 
 class PageExtractionResult(BaseModel):
-    """Represent all opportunities extracted from one webpage."""
+    """Represent the page-level classification and its extracted records."""
 
     model_config = ConfigDict(extra="forbid")
 

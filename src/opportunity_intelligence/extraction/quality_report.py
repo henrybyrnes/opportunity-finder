@@ -15,8 +15,12 @@ FIELDS_TO_CHECK = [
 ]
 
 
-def is_missing(value) -> bool:
-    """Determine whether an extracted field is missing."""
+def is_missing(value: object) -> bool:
+    """Return whether a supported field value is empty or absent.
+
+    Empty collections and whitespace-only strings represent missing
+    information; values such as ``0`` and ``False`` remain meaningful.
+    """
 
     if value is None:
         return True
@@ -32,11 +36,13 @@ def is_missing(value) -> bool:
 
 def build_quality_report(
     opportunities: list[Opportunity]
-) -> dict:
+) -> dict[str, object]:
     """Summarize missing information across extracted opportunities."""
 
     total = len(opportunities)
 
+    # Keep zero-count fields in the report so its shape stays stable even
+    # when every record is complete (or the input is empty).
     missing_field_counts = {
         field: 0
         for field in FIELDS_TO_CHECK
@@ -51,6 +57,8 @@ def build_quality_report(
             value = getattr(opportunity, field)
 
             if field == "deadline":
+                # Preserve the original deadline wording as evidence that a
+                # deadline exists even when it could not be normalized.
                 value = value or opportunity.deadline_text
 
             if is_missing(value):

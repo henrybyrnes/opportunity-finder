@@ -5,7 +5,6 @@ import hashlib
 import json
 import logging
 from pathlib import Path
-from urllib.parse import urlsplit, urlunsplit
 
 from opportunity_intelligence.extraction.extraction_result import (
     PageExtractionResult,
@@ -22,10 +21,12 @@ DEFAULT_CACHE_FILE = (
 
 
 def normalize_cache_url(url: str) -> str:
-    """Normalize a webpage URL for consistent cache lookup."""
-    return normalize_url(url)
+    """Normalize a webpage URL for consistent cache lookup.
 
-    
+    The shared URL helper keeps cache identity consistent with the rest of
+    the application (including its handling of fragments and trailing slashes).
+    """
+    return normalize_url(url)
 
 
 def calculate_content_hash(
@@ -41,7 +42,11 @@ def calculate_content_hash(
 
 
 class ExtractionCache:
-    """Load, retrieve, and persist structured LLM extraction results."""
+    """Load, retrieve, and persist structured LLM extraction results.
+
+    A hit is valid only when the normalized URL, page content, and model all
+    match, preventing stale results after either content or model changes.
+    """
 
     def __init__(self, cache_file: Path = DEFAULT_CACHE_FILE):
         self.cache_file = Path(cache_file)
@@ -58,6 +63,8 @@ class ExtractionCache:
             self.entries = {}
             return
 
+        # A damaged cache should not stop extraction; it is logged and treated
+        # as empty so fresh results can rebuild it.
         try:
             with self.cache_file.open("r", encoding="utf-8") as file:
                 data = json.load(file)
@@ -142,6 +149,8 @@ class ExtractionCache:
             "entries": self.entries
         }
 
+        # Write beside the destination, then replace it atomically so an
+        # interrupted write cannot leave a partially serialized cache.
         try:
             with temporary_file.open("w", encoding="utf-8") as file:
                 json.dump(

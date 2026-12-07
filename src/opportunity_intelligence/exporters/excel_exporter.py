@@ -7,6 +7,7 @@ from pathlib import Path
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.worksheet import Worksheet
 
 from opportunity_intelligence.models import Opportunity
 from opportunity_intelligence.ranking.prioritizer import (
@@ -63,8 +64,8 @@ COLUMNS = [
 ]
 
 
-def format_value(value):
-    """Convert values into readable Excel cell contents."""
+def format_value(value: object) -> str:
+    """Convert scalar and list values into readable Excel cell contents."""
 
     if value is None:
         return ""
@@ -86,7 +87,11 @@ def load_opportunities_data(
     input_file: Path = INPUT_FILE,
     database_path: Path = DEFAULT_DATABASE
 ) -> dict:
-    """Prefer SQLite records, falling back to the JSON export."""
+    """Prefer populated SQLite records, falling back to the JSON export.
+
+    An empty database does not take precedence over a potentially populated
+    JSON backup, which keeps exports useful during initial setup or recovery.
+    """
 
     if database_path.exists():
         database_count = count_opportunities(database_path)
@@ -112,7 +117,7 @@ def load_opportunities_data(
     return load_json(input_file)
 
 
-def style_header(sheet, color: str):
+def style_header(sheet: Worksheet, color: str) -> None:
     """Apply consistent formatting to a worksheet header."""
 
     for cell in sheet[1]:
@@ -130,7 +135,7 @@ def style_header(sheet, color: str):
     sheet.row_dimensions[1].height = 32
 
 
-def style_data_rows(sheet):
+def style_data_rows(sheet: Worksheet) -> None:
     """Apply consistent alignment to worksheet data."""
 
     for row in sheet.iter_rows(min_row=2):
@@ -144,7 +149,7 @@ def style_data_rows(sheet):
 def build_opportunities_sheet(
     workbook: Workbook,
     opportunities_data: dict
-):
+) -> Worksheet:
     """Build the complete opportunities worksheet."""
 
     sheet = workbook.create_sheet("Opportunities")
@@ -160,6 +165,8 @@ def build_opportunities_sheet(
         ]
         sheet.append(row)
 
+        # Show concise action labels while retaining the original URLs as
+        # clickable targets, keeping long links from dominating the sheet.
         for column, display_text in [
             (19, "Open Application"),
             (20, "View Source")
@@ -174,6 +181,8 @@ def build_opportunities_sheet(
                 cell.value = display_text
                 cell.style = "Hyperlink"
 
+    # Include the header even when there are no records so filtering remains
+    # configured consistently for empty and populated exports.
     sheet.auto_filter.ref = f"A1:X{max(sheet.max_row, 1)}"
     style_data_rows(sheet)
 
@@ -199,7 +208,7 @@ def build_opportunities_sheet(
 def build_review_sheet(
     workbook: Workbook,
     quality_report: dict | None
-):
+) -> Worksheet:
     """Build the manual review worksheet."""
 
     sheet = workbook.create_sheet("Review Queue")
@@ -249,8 +258,8 @@ def build_review_sheet(
 def build_ranked_sheet(
     workbook: Workbook,
     opportunities_data: dict,
-    sheet=None
-):
+    sheet: Worksheet | None = None,
+) -> Worksheet:
     """Build the ranked opportunities worksheet."""
 
     if sheet is None:
@@ -286,6 +295,8 @@ def build_ranked_sheet(
         for record in opportunities_data.get("opportunities", [])
     ]
 
+    # Rank the same validated domain objects used by the rest of the
+    # application rather than duplicating ranking logic in the exporter.
     config = load_ranking_config()
     ranked = rank_opportunities(opportunity_records, config)
 
@@ -364,7 +375,7 @@ def build_ranked_sheet(
 def build_source_information_sheet(
     workbook: Workbook,
     opportunities_data: dict
-):
+) -> Worksheet:
     """Build a worksheet showing where records were discovered."""
 
     sheet = workbook.create_sheet("Source Information")
@@ -428,7 +439,8 @@ def build_workbook(
 
     workbook = Workbook()
 
-    # Use the initial worksheet for the most important view.
+    # Use the initial worksheet for the most important view; Excel opens on
+    # the ranked summary while the detailed data remains available separately.
     ranked_sheet = workbook.active
     build_ranked_sheet(
         workbook,
@@ -449,7 +461,7 @@ def export_to_excel(
     quality_report_file: Path = QUALITY_REPORT_FILE,
     database_path: Path = DEFAULT_DATABASE
 ) -> Path:
-    """Load stored opportunity data and export the Excel workbook."""
+    """Load stored data and write a workbook, returning its output path."""
 
     opportunities_data = load_opportunities_data(
         input_file=input_file,

@@ -79,7 +79,11 @@ HEADING_TERMS = {
 
 
 def clean_page_text(text: str) -> str:
-    """Normalize whitespace and remove obvious webpage boilerplate."""
+    """Normalize page text while removing repeated UI and boilerplate.
+
+    Short repeated lines are commonly navigation labels; longer repeated
+    lines may be legitimate prose, so they are retained.
+    """
 
     if not isinstance(text, str):
         return ""
@@ -106,7 +110,8 @@ def clean_page_text(text: str) -> str:
         ):
             continue
 
-        # Remove repeated short navigation labels and duplicate lines.
+        # Deduplicate only short lines to avoid erasing repeated prose or
+        # meaningful content that happens to recur in longer sections.
         if len(line) <= 100 and normalized in seen_lines:
             continue
 
@@ -132,7 +137,11 @@ def _split_into_blocks(text: str) -> list[str]:
 
 
 def _score_block(block: str) -> int:
-    """Estimate how useful a text block is for opportunity extraction."""
+    """Estimate how useful a text block is for opportunity extraction.
+
+    The weighted terms favor concrete facts (eligibility, deadlines, and
+    requirements) over generic descriptive wording.
+    """
 
     lowered = block.lower()
     score = 0
@@ -174,7 +183,11 @@ def prepare_page_text(
     text: str,
     max_characters: int = MAX_PAGE_CHARACTERS,
 ) -> str:
-    """Clean text and prioritize useful sections within a character limit."""
+    """Clean text and prioritize useful sections within a character limit.
+
+    The first blocks provide context; remaining space goes to the most
+    relevant blocks, with source order restored before returning to the LLM.
+    """
 
     cleaned = clean_page_text(text)
 
@@ -186,7 +199,8 @@ def prepare_page_text(
     if not blocks:
         return ""
 
-    # Keep the opening context, then prioritize the most relevant blocks.
+    # Keep the opening context so selected detail blocks remain anchored to
+    # the page's subject, even when those opening blocks score poorly.
     selected_indices = set(range(min(2, len(blocks))))
     used_characters = sum(
         len(blocks[index]) + 2
@@ -212,7 +226,8 @@ def prepare_page_text(
             selected_indices.add(index)
             used_characters += block_length
 
-    # Restore the original page order after selecting useful sections.
+    # Restore source order: ordering can carry meaning (for example, a heading
+    # immediately preceding the requirements it describes).
     selected_blocks = [
         blocks[index]
         for index in sorted(selected_indices)

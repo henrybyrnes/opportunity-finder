@@ -20,7 +20,7 @@ class EligibilityStatus(str, Enum):
 
 
 def load_user_profile(profile_path: Path = DEFAULT_PROFILE) -> dict:
-    """Load the user's eligibility profile."""
+    """Load and validate the user's YAML eligibility profile."""
 
     with profile_path.open("r", encoding="utf-8") as file:
         profile = yaml.safe_load(file)
@@ -35,7 +35,12 @@ def evaluate_eligibility(
     opportunity_eligibility: str | None,
     user_profile: dict
 ) -> dict:
-    """Classify eligibility using known profile details and requirements."""
+    """Classify eligibility using known profile details and requirements.
+
+    This evaluator only makes a definitive decision for restrictions it can
+    directly compare with profile data. Unrecognized or unverified criteria
+    remain uncertain rather than being treated as a match.
+    """
 
     if not opportunity_eligibility:
         return {
@@ -56,6 +61,8 @@ def evaluate_eligibility(
     current_level = education.get("level", "").casefold()
 
     # Check whether the opportunity is restricted to graduate students.
+    # Graduate level is only compared when the profile explicitly says the
+    # user is an undergraduate; other education levels remain unresolved.
     graduate_only = any(
         phrase in requirements
         for phrase in [
@@ -93,6 +100,8 @@ def evaluate_eligibility(
         }
 
         required_year_text = year_match.group(1)
+        # ``dict.get`` handles word and ordinal forms; plain digits are
+        # converted separately so an unrecognized token never raises.
         required_year = year_words.get(
             required_year_text,
             int(required_year_text) if required_year_text.isdigit() else None
@@ -108,7 +117,8 @@ def evaluate_eligibility(
                 )
             }
 
-    # Citizenship and work authorization must not be guessed.
+    # Citizenship and work authorization must not be guessed: the profile
+    # does not currently establish those facts for this user.
     restricted_status_terms = [
         "canadian citizens only",
         "u.s. citizens only",
